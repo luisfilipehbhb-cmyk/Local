@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minha Localização</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --border: #1e1e2e;
+    --accent: #00ffc8;
+    --accent2: #7b5ea7;
+    --text: #e8e8f0;
+    --muted: #5a5a72;
+    --mono: 'Space Mono', monospace;
+    --display: 'Syne', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,200,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,200,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Glow orbs */
+  .orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(100px);
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.15;
+  }
+  .orb-1 { width: 400px; height: 400px; background: var(--accent); top: -100px; right: -100px; animation: drift 8s ease-in-out infinite alternate; }
+  .orb-2 { width: 300px; height: 300px; background: var(--accent2); bottom: -80px; left: -80px; animation: drift 10s ease-in-out infinite alternate-reverse; }
+
+  @keyframes drift {
+    from { transform: translate(0, 0); }
+    to { transform: translate(30px, 20px); }
+  }
+
+  .card {
+    position: relative;
+    z-index: 1;
+    width: min(480px, 92vw);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    background: var(--surface);
+    padding: 2.5rem;
+    box-shadow: 0 0 0 1px rgba(0,255,200,0.05), 0 32px 80px rgba(0,0,0,0.6);
+    animation: slideUp 0.6s cubic-bezier(0.22,1,0.36,1) both;
+  }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .header {
+    margin-bottom: 2rem;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .title {
+    font-family: var(--display);
+    font-weight: 800;
+    font-size: 1.6rem;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    color: var(--text);
+  }
+
+  .title span {
+    color: var(--accent);
+  }
+
+  .ping {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-top: 0.4rem;
+  }
+
+  .ping-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+    position: relative;
+  }
+
+  .ping-dot.active {
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  .ping-dot.active::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 1px solid var(--accent);
+    animation: ping 1.5s ease-out infinite;
+    opacity: 0;
+  }
+
+  @keyframes ping {
+    0% { transform: scale(0.8); opacity: 0.8; }
+    100% { transform: scale(2.2); opacity: 0; }
+  }
+
+  .coords-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    margin-bottom: 1rem;
+  }
+
+  .coord-cell {
+    background: var(--surface);
+    padding: 1.2rem 1.1rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .coord-cell::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .coord-cell:hover::before { opacity: 1; }
+
+  .coord-label {
+    font-size: 0.6rem;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    margin-bottom: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .coord-label svg { opacity: 0.5; }
+
+  .coord-value {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    min-height: 1.4em;
+    transition: opacity 0.3s;
+  }
+
+  .coord-value.loading {
+    color: var(--muted);
+    animation: blink 1s step-end infinite;
+  }
+
+  @keyframes blink {
+    50% { opacity: 0.3; }
+  }
+
+  .accuracy-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.8rem 0;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 1rem;
+  }
+
+  .acc-label {
+    font-size: 0.62rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+  }
+
+  .acc-value {
+    font-size: 0.78rem;
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  .acc-bar-wrap {
+    width: 80px;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .acc-bar {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: width 0.8s ease;
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 0.6rem;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    border-radius: 1px;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+
+  .btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,255,200,0.04);
+  }
+
+  .btn:active { transform: scale(0.97); }
+
+  .btn.primary {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,255,200,0.06);
+  }
+
+  .btn.primary:hover {
+    background: rgba(0,255,200,0.12);
+  }
+
+  .toast {
+    position: fixed;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--accent);
+    color: #000;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 0.6rem 1.2rem;
+    border-radius: 1px;
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.22,1,0.36,1);
+    z-index: 100;
+    pointer-events: none;
+  }
+
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .error-msg {
+    font-size: 0.7rem;
+    color: #ff6b6b;
+    margin-top: 0.8rem;
+    padding: 0.7rem;
+    border: 1px solid rgba(255,107,107,0.2);
+    background: rgba(255,107,107,0.04);
+    display: none;
+  }
+
+  .timestamp {
+    font-size: 0.58rem;
+    color: var(--muted);
+    text-align: right;
+    margin-top: 1rem;
+    letter-spacing: 0.08em;
+  }
+</style>
+</head>
+<body>
+
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+
+<div class="card">
+  <div class="header">
+    <div>
+      <div class="title">Minha<br><span>Localização</span></div>
+      <div class="ping">
+        <div class="ping-dot" id="pingDot"></div>
+        <span id="statusText">aguardando sinal</span>
+      </div>
+    </div>
+    <svg width="36" height="36" viewBox="0 0 36 36" fill="none" style="opacity:0.3; flex-shrink:0; margin-top:4px">
+      <circle cx="18" cy="18" r="17" stroke="#00ffc8" stroke-width="1"/>
+      <circle cx="18" cy="18" r="4" fill="#00ffc8"/>
+      <line x1="18" y1="1" x2="18" y2="7" stroke="#00ffc8" stroke-width="1.5"/>
+      <line x1="18" y1="29" x2="18" y2="35" stroke="#00ffc8" stroke-width="1.5"/>
+      <line x1="1" y1="18" x2="7" y2="18" stroke="#00ffc8" stroke-width="1.5"/>
+      <line x1="29" y1="18" x2="35" y2="18" stroke="#00ffc8" stroke-width="1.5"/>
+    </svg>
+  </div>
+
+  <div class="coords-grid">
+    <div class="coord-cell">
+      <div class="coord-label">
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M5 0v10M0 5h10" stroke="#00ffc8" stroke-width="1"/></svg>
+        Latitude
+      </div>
+      <div class="coord-value loading" id="lat">---.------°</div>
+    </div>
+    <div class="coord-cell">
+      <div class="coord-label">
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M5 0v10M0 5h10" stroke="#00ffc8" stroke-width="1"/></svg>
+        Longitude
+      </div>
+      <div class="coord-value loading" id="lon">---.------°</div>
+    </div>
+  </div>
+
+  <div class="accuracy-row">
+    <span class="acc-label">Precisão</span>
+    <div style="display:flex;align-items:center;gap:10px">
+      <div class="acc-bar-wrap"><div class="acc-bar" id="accBar" style="width:0%"></div></div>
+      <span class="acc-value" id="accVal">— m</span>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn primary" id="btnRefresh" onclick="getLocation()">
+      <svg width="12" height="12" viewBox="0 0 12 12"><path d="M10 6A4 4 0 1 1 6 2V0l3 2.5L6 5V3a3 3 0 1 0 3 3h1z" fill="currentColor"/></svg>
+      Atualizar
+    </button>
+    <button class="btn" onclick="copyCoords()">
+      <svg width="12" height="12" viewBox="0 0 12 12"><rect x="1" y="3" width="8" height="9" rx="1" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M3 3V2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-1" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>
+      Copiar
+    </button>
+    <button class="btn" onclick="openMaps()">
+      <svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1a3.5 3.5 0 0 1 3.5 3.5C9.5 7.5 6 11 6 11S2.5 7.5 2.5 4.5A3.5 3.5 0 0 1 6 1z" stroke="currentColor" stroke-width="1.2" fill="none"/><circle cx="6" cy="4.5" r="1.2" fill="currentColor"/></svg>
+      Mapa
+    </button>
+  </div>
+
+  <div class="error-msg" id="errMsg"></div>
+  <div class="timestamp" id="timestamp"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let coords = null;
+
+function getLocation() {
+  const pingDot = document.getElementById('pingDot');
+  const statusText = document.getElementById('statusText');
+  const latEl = document.getElementById('lat');
+  const lonEl = document.getElementById('lon');
+  const errMsg = document.getElementById('errMsg');
+
+  errMsg.style.display = 'none';
+  pingDot.classList.remove('active');
+  statusText.textContent = 'buscando sinal...';
+  latEl.textContent = '---.------°';
+  lonEl.textContent = '---.------°';
+  latEl.classList.add('loading');
+  lonEl.classList.add('loading');
+  document.getElementById('accBar').style.width = '0%';
+  document.getElementById('accVal').textContent = '— m';
+
+  if (!navigator.geolocation) {
+    showError('Geolocalização não suportada neste navegador.');
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      coords = pos.coords;
+      const lat = coords.latitude.toFixed(6);
+      const lon = coords.longitude.toFixed(6);
+      const acc = Math.round(coords.accuracy);
+
+      latEl.textContent = (lat > 0 ? '+' : '') + lat + '°';
+      lonEl.textContent = (lon > 0 ? '+' : '') + lon + '°';
+      latEl.classList.remove('loading');
+      lonEl.classList.remove('loading');
+
+      // accuracy bar: 0m=100%, 500m=0%
+      const barPct = Math.max(0, Math.min(100, 100 - (acc / 5)));
+      document.getElementById('accBar').style.width = barPct + '%';
+      document.getElementById('accVal').textContent = acc + ' m';
+
+      pingDot.classList.add('active');
+      statusText.textContent = 'sinal ativo';
+
+      const now = new Date();
+      document.getElementById('timestamp').textContent =
+        'atualizado: ' + now.toLocaleTimeString('pt-BR');
+    },
+    (err) => {
+      const msgs = {
+        1: 'Permissão de localização negada.',
+        2: 'Posição indisponível. Verifique o GPS.',
+        3: 'Tempo esgotado ao buscar localização.'
+      };
+      showError(msgs[err.code] || 'Erro desconhecido.');
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+  );
+}
+
+function showError(msg) {
+  const errMsg = document.getElementById('errMsg');
+  errMsg.textContent = '⚠ ' + msg;
+  errMsg.style.display = 'block';
+  document.getElementById('statusText').textContent = 'erro de sinal';
+}
+
+function copyCoords() {
+  if (!coords) { showToast('Sem coordenadas ainda'); return; }
+  const text = `${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`;
+  navigator.clipboard.writeText(text).then(() => showToast('Copiado!'));
+}
+
+function openMaps() {
+  if (!coords) { showToast('Sem coordenadas ainda'); return; }
+  window.open(`https://www.google.com/maps?q=${coords.latitude},${coords.longitude}`, '_blank');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// Auto-run
+getLocation();
+</script>
+</body>
+</html>
